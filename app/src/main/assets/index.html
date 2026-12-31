@@ -1,0 +1,45 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,user-scalable=no">
+<style>body{background:#0d1b2e;color:#fff;font:14px sans-serif;margin:6px}.r{display:flex;gap:4px;margin:4px 0;align-items:center}button{flex:1;padding:9px 2px;border:1px solid #2b5;border-radius:8px;background:#12243d;color:#fff}button.on{background:#178f52;font-weight:bold}input{width:58px;flex:1;min-width:0;padding:6px}#pw{font-size:38px;font-weight:bold;text-align:center}#aim{font-size:22px;color:#3f6;text-align:center}span{width:64px}canvas{display:block;margin:auto}</style>
+<div class="r"><button onclick="A.capture()">📷 จับภาพ</button><button onclick="reset()">รีเซ็ต</button><button onclick="A.stop()">ปิดแอป</button></div>
+<div id="pw">-</div><div id="aim"></div>
+<div class="r" id="shot"></div><div class="r" id="club"></div><div class="r" id="ps"></div>
+<canvas id="dial" width="150" height="150"></canvas>
+<div id="f"></div><small id="msg"></small>
+<script src="smart_calculator.js"></script>
+<script>
+const $=i=>document.getElementById(i);
+const groups={shot:[['DUNK','Dunk'],['TOMAHAWK','Toma'],['SPIKE','Spike'],['COBRA','Cobra']],
+ club:Object.keys(CLUB_INFO).slice(0,4).map(k=>[k,k.slice(1)]),
+ ps:[['NO_POWER_SHOT','ธรรมดา'],['ONE_POWER_SHOT','1 เกจ'],['TWO_POWER_SHOT','2 เกจ']]};
+const nums={distance:['ระยะ',1,''],height:['สูง-ต่ำ',.5,0],wind:['ลม',1,0],degree:['องศาลม',1,0],spin:['สปิน',1,0],slope:['ลูกเอียง',.5,0],ground:['พื้น %',1,100],max:['ระยะ 1W',1,256]};
+const def={shot:'DUNK',club:groups.club[0][0],ps:'NO_POWER_SHOT'};for(const k in nums)def[k]=nums[k][2];
+let v=Object.assign({},def,JSON.parse(localStorage.getItem('v2')||'{}'));
+for(const g in groups)for(const [val,label] of groups[g]){const b=document.createElement('button');b.textContent=label;b.dataset.g=g;b.dataset.v=val;b.onclick=()=>{v[g]=val;run()};$(g).appendChild(b)}
+for(const k in nums)$('f').insertAdjacentHTML('beforeend',`<div class="r"><span>${nums[k][0]}</span><button onclick="step('${k}',-1)">−</button><input id="${k}" inputmode="decimal" onchange="v['${k}']=this.value;run()"><button onclick="step('${k}',1)">+</button></div>`);
+function step(k,d){v[k]=Math.round(((parseFloat(v[k])||0)+d*nums[k][1])*100)/100;if(k==='degree')v[k]=(v[k]+360)%360;if(k==='wind'||k==='spin')v[k]=Math.max(0,v[k]);run()}
+function reset(){const m=v.max;v=Object.assign({},def,{max:m});A.guide(0,0,0);run()}
+$('dial').onclick=e=>{const b=$('dial').getBoundingClientRect(),x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2;v.degree=Math.round((Math.atan2(x,-y)*180/Math.PI+360)%360);run()};
+function dial(){const c=$('dial').getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,150,150);c.translate(75,75);c.strokeStyle='#4cf';c.lineWidth=3;c.beginPath();c.arc(0,0,70,0,7);c.stroke();c.rotate((+v.degree||0)*Math.PI/180);c.fillStyle='#5fd';c.beginPath();[[0,-58],[24,-18],[9,-18],[9,48],[-9,48],[-9,-18],[-24,-18]].forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.fill()}
+let pin=+localStorage.getItem('pin')||0,ppy=+localStorage.getItem('ppy')||0;
+function fill(d){if(d.ppy)localStorage.setItem('ppy',ppy=d.ppy);if(d.pin)localStorage.setItem('pin',pin=d.pin);
+ for(const k of ['distance','height','wind','degree'])if(d[k]!==undefined)v[k]=d[k];
+ const miss=['distance','height','wind','degree'].filter(k=>d[k]===undefined).map(k=>nums[k][0]);$('msg').textContent=miss.length?'อ่านไม่ได้: '+miss.join(', '):'อ่านครบ';run()}
+function run(){
+ if(v.shot!=='DUNK'&&v.ps==='NO_POWER_SHOT')v.ps='ONE_POWER_SHOT';
+ localStorage.setItem('v2',JSON.stringify(v));
+ document.querySelectorAll('button[data-g]').forEach(b=>b.classList.toggle('on',v[b.dataset.g]===b.dataset.v));
+ for(const k in nums)$(k).value=v[k];dial();
+ const n=k=>parseFloat(v[k])||0,dist=n('distance');$('pw').textContent='-';$('aim').textContent='';
+ if(dist<10){A.guide(0,0,0);return}
+ const P={pwr:(n('max')-230)/2+15,options:{auxpart:0,mascot:0,card:0,ps_auxpart:0,ps_mascot:0,ps_card:0,total:()=>0}};
+ const a=[P,CLUB_INFO[v.club],SHOT_TYPE[v.shot],POWER_SHOT_FACTORY[v.ps],dist,n('height'),n('wind'),n('degree'),n('ground')||100,n('spin'),0,n('slope')];
+ let r=find_power(...a);
+ for(let i=0;i<20&&r.power!=-1;i++){const g=find_power(...a,Math.atan2(r.desvio*1.5,dist),r.power),d=Math.abs(g.desvio-r.desvio);r=g;if(d<.05)break}
+ if(r.power==-1){$('pw').textContent='ตีไม่ถึง';A.guide(0,0,0);return}
+ const pb=-r.desvio/0.2167,deg=Math.abs(Math.atan2(r.desvio*1.5,dist))*180/Math.PI;
+ $('pw').textContent=`${(r.power_range*r.power).toFixed(1)}y  ${(r.power*100).toFixed(1)}%`;
+ $('aim').textContent=`${pb>0?'«':'»'} ${deg.toFixed(2)}°  (${Math.abs(pb).toFixed(2)} PB)`;
+ A.guide(pin,-pb*0.2167*ppy,1);
+}
+run();
+</script>
