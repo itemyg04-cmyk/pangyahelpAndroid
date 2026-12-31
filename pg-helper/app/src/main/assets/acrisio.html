@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<style>body{background:#0d1b2e;color:#fff;font:14px sans-serif;margin:8px}label{display:flex;justify-content:space-between;margin:4px 0}input,select{width:120px}button{padding:10px;margin:4px 2px}#out{font-size:20px;color:#3f6;margin:8px 0}</style>
+<button onclick="location.href='index.html'">สูตร Xlab-Maid</button><div id="out">-</div>
+<button onclick="A.capture()">จับภาพ</button><button onclick="run()">คำนวณ</button><button onclick="A.stop()">ปิดแอป</button>
+<div id="f"></div>
+<script src="smart_calculator.js"></script>
+<script>
+const sel={club:Object.keys(CLUB_INFO).slice(0,4),shot:Object.keys(SHOT_TYPE),ps:Object.keys(POWER_SHOT_FACTORY).slice(0,3)};
+const num={max:256,distance:'',height:0,wind:0,degree:0,ground:100,spin:0,slope:0};
+const saved=JSON.parse(localStorage.getItem('acr')||'{}');
+for(const k in sel) f.innerHTML+=`<label>${k}<select id="${k}">${sel[k].map(v=>`<option>${v}</option>`).join('')}</select></label>`;
+for(const k in num) f.innerHTML+=`<label>${k==='max'?'ระยะ 1W (240-414)':k}<input id="${k}" inputmode="decimal"></label>`;
+const ids=[...Object.keys(sel),...Object.keys(num)], $=i=>document.getElementById(i);
+ids.forEach(k=>{$(k).value=saved[k]??num[k]??sel[k][0];$(k).onchange=run});
+function fill(d){if(d.ppy)localStorage.setItem('ppy',d.ppy);for(const k of ['distance','height','wind'])if(d[k]!==undefined)$(k).value=d[k];if(d.distance)run();else out.textContent='อ่านระยะไม่ได้'}
+function run(){
+ const v={};ids.forEach(k=>v[k]=$(k).value);localStorage.setItem('acr',JSON.stringify(v));
+ const n=k=>parseFloat(v[k])||0, dist=n('distance'); if(!dist)return;
+ const P={pwr:(n('max')-230)/2+15,options:{auxpart:0,mascot:0,card:0,ps_auxpart:0,ps_mascot:0,ps_card:0,total:()=>0}};
+ const a=[P,CLUB_INFO[v.club],SHOT_TYPE[v.shot],POWER_SHOT_FACTORY[v.ps],dist,n('height'),n('wind'),n('degree'),n('ground')||100,n('spin'),0,n('slope')];
+ let r=find_power(...a);
+ for(let i=0;i<20&&r.power!=-1;i++){const g=find_power(...a,Math.atan2(r.desvio*1.5,dist),r.power),d=Math.abs(g.desvio-r.desvio);r=g;if(d<.05)break}
+ if(r.power==-1){out.textContent='ตีไม่ถึง / คำนวณไม่ได้';A.guide(0);return}
+ const pb=-r.desvio/0.2167, deg=Math.abs(Math.atan2(r.desvio*1.5,dist))*180/Math.PI;
+ out.textContent=`${(r.power_range*r.power).toFixed(1)}y · ${(r.power*100).toFixed(1)}% · ${pb>0?'«':'»'} ${deg.toFixed(2)}° (${Math.abs(pb).toFixed(2)}pb)`;
+ A.guide(-pb*0.2167*(+localStorage.getItem('ppy')||0));
+}
+</script>
